@@ -1,0 +1,106 @@
+# Betrieb
+
+## Einstellungen
+
+**`.env`** enthält alles, was sich von Installation zu Installation unterscheidet. Übernehmen mit `./manage.sh start`.
+
+| Variable | Bedeutung |
+|---|---|
+| `FIVEM_LICENSE_KEY` | Lizenzschlüssel, verdeckt eintragen mit `./manage.sh license` |
+| `FIVEM_PORT` | Port für Spieler (TCP und UDP) |
+| `MAX_CLIENTS` | Spielerplätze |
+| `QB_LOCALE` | Sprache der Skripte. Fehlt sie in einem Skript, erscheint dort Englisch |
+| `ADMIN_IDENTIFIERS` | Admins mit allen Rechten |
+| `STEAM_WEB_API_KEY` | Optional für die Steam-Anmeldung |
+| `DB_*` | Datenbank. Nach dem ersten Start nicht mehr ändern, MariaDB übernimmt neue Kennwörter nicht |
+| `PUID`, `PGID` | Besitzer der Dateien unter `data/` |
+| `TZ` | Zeitzone, wird beim Setup vom System übernommen |
+
+**`config/server.cfg`** ist die FiveM-Konfiguration: welche Ressourcen starten, Sprachchat, Rechte. Übernehmen mit `./manage.sh restart`.
+
+**Servername, Beschreibung, Icon und Tags** werden im Cfx-Portal gepflegt (<https://portal.cfx.re/servers>), nicht in der `server.cfg`.
+
+## QBCore anpassen
+
+Die Ressourcen liegen nach dem ersten Start unter `data/server/resources/`, z. B. `data/server/resources/[qb]/qb-core/config.lua`. Änderungen dort bleiben bei Neustarts und Updates erhalten. Sie sind nicht in Git, also vorher `./manage.sh backup` ausführen.
+
+## Eigene Skripte
+
+Ordner mit `fxmanifest.lua` nach `resources-custom/` legen und `./manage.sh restart` ausführen. Sie starten automatisch und lassen sich mit committen. `resources-custom/beispiel` zeigt den Aufbau und darf gelöscht werden.
+
+Bei jedem Start wird der Ordner neu in den Server kopiert. Deshalb immer in `resources-custom/` bearbeiten, nicht in `data/server/resources/[custom]`.
+
+## Updates
+
+Auf neue Versionen von QBCore und FXServer umstellen:
+
+```bash
+./manage.sh backup
+python3 tools/update_lock.py     # schreibt neue Versionen fest
+git diff fivem/                  # ansehen, was sich ändert
+./manage.sh start                # baut das Image neu
+```
+
+- **FXServer** ist danach sofort aktuell.
+- **Vorhandene Ressourcen** werden absichtlich nicht überschrieben, sonst gingen deine Anpassungen verloren. Einzelne Ressource erneuern:
+  ```bash
+  ./manage.sh reinstall '[qb]/qb-hud'
+  ```
+  Die alte Version bleibt unter `data/server/alt/` liegen, eigene Änderungen von dort übertragen.
+- **Datenbank:** Das Schema wird nur beim ersten Start importiert. Ändert QBCore Tabellen, steht das in deren Versionshinweisen.
+
+Neue FEX-Version holen: `docker compose build --no-cache --pull fivem`, dann `./manage.sh start`.
+
+## Sicherung
+
+```bash
+./manage.sh backup
+```
+
+Legt unter `backups/DATUM/` drei Dateien an: `db.sql.gz` (Datenbank), `resources.tar.gz` (alle Ressourcen) und `config.tar.gz` (Konfiguration, eigene Skripte und `.env`).
+
+`config.tar.gz` enthält Kennwörter und den Lizenzschlüssel. Die Sicherung nicht weitergeben und eine Kopie außerhalb des Pi aufbewahren.
+
+Täglich um 5 Uhr automatisch (`crontab -e`, Pfad anpassen):
+
+```
+0 5 * * * /home/BENUTZER/fivem-docker/manage.sh backup
+```
+
+Alte Sicherungen werden nicht automatisch gelöscht. Eine enthält alle Ressourcen und ist rund 130 MB groß.
+
+Zurückspielen:
+
+```bash
+./manage.sh restore 2026-01-31_05-00-00
+```
+
+Datenbank und Ressourcen werden ersetzt, `config.tar.gz` wird nicht automatisch entpackt. Die vorherigen Ressourcen bleiben unter `data/server/resources.vor-restore-*` liegen und können später gelöscht werden.
+
+## Umzug auf einen anderen Raspberry Pi
+
+**Frischer Server:** die Installation aus der README ausführen, fertig.
+
+**Mit Spielständen und Anpassungen:**
+
+1. Alter Pi: `./manage.sh backup`, dann `./manage.sh stop`
+2. Neuer Pi: Repo klonen und `./setup.sh` ausführen
+3. Den Sicherungsordner nach `backups/` auf dem neuen Pi kopieren, z. B.
+   ```bash
+   scp -r backups/DATUM BENUTZER@NEUER-PI:fivem-docker/backups/
+   ```
+4. Neuer Pi: eigene Konfiguration übernehmen, ohne die neue `.env` zu überschreiben:
+   ```bash
+   tar -xzf backups/DATUM/config.tar.gz --exclude=.env
+   ./manage.sh restore DATUM
+   ```
+5. Portweiterleitung im Router auf den neuen Pi ändern
+
+Einen Lizenzschlüssel nicht auf zwei gleichzeitig laufenden Servern verwenden.
+
+## Entfernen
+
+```bash
+docker compose down        # Container entfernen, Daten bleiben
+docker compose down -v     # Achtung: löscht auch die Datenbank endgültig
+```

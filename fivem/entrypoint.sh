@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+umask 027
+
+log() { echo "[fivem] $*"; }
+die() { echo "[fivem] FEHLER: $*" >&2; sleep 10; exit 1; }
+
+[ -w /data ] || die "/data ist nicht beschreibbar. Gehoert data/server dem Benutzer aus PUID/PGID?"
+[ -n "${FIVEM_LICENSE_KEY:-}" ] || die "FIVEM_LICENSE_KEY fehlt. Bitte ./manage.sh license ausfuehren."
+
+/opt/fivem/install-resources.sh
+
+# Eigene Ressourcen aus dem Repo als [custom] kopieren (FXServer folgt keinen Links)
+rm -rf "/data/resources/[custom]"
+cp -r /custom "/data/resources/[custom]"
+
+# --- Datenbank ---------------------------------------------------------------
+export MYSQL_PWD="$DB_PASSWORD"
+sql() { mariadb --skip-ssl -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" "$@"; }
+for _ in $(seq 1 30); do sql -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
+sql -e 'SELECT 1' >/dev/null || die "Datenbank $DB_HOST nicht erreichbar"
+
+if [ ! -f /data/.schema-imported ]; then
+  IFS='|' read -r _ _ url sha256 _ < <(grep '^sql|' /opt/fivem/resources.lock)
+  log "Importiere QBCore-Datenbankschema ..."
+  curl -fsSL --retry 5 -o /data/qbcore.sql "$url"
+  echo "$sha256  /data/qbcore.sql" | sha256sum -c --quiet -
+  # Das Schema nutzt nur CREATE TABLE IF NOT EXISTS, ein zweiter Lauf schadet nicht
+  sql < /data/qbcore.sql
+  touch /data/.schema-imported
+fi
+unset MYSQL_PWD
+
+# --- Hilfsressource fuer sauberes Stoppen ------------------------------------
+stopper="/data/resources/[system]/graceful-stop"
+rm -rf "$stopper"; mkdir -p "$stopper"
+cp /opt/fivem/graceful-stop/* "$stopper/"
+echo 0 > "$stopper/stop.flag"
+
+# --- Werte aus der .env ------------------------------------------------------
+gen=/data/.generated.cfg
+( umask 077
+  {
+    echo "# Automatisch aus der .env erzeugt, Aenderungen gehen beim Start verloren"
+    echo "endpoint_add_tcp \"0.0.0.0:${FIVEM_PORT}\""
+    echo "endpoint_add_udp \"0.0.0.0:${FIVEM_PORT}\""
+    echo "sv_licenseKey \"${FIVEM_LICENSE_KEY}\""
+    echo "sv_maxclients ${MAX_CLIENTS}"
+    echo "set steam_webApiKey \"${STEAM_WEB_API_KEY}\""
+    echo "set mysql_connection_string \"mysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}?charset=utf8mb4\""
+    echo "setr qb_locale \"${QB_LOCALE}\""
+    for id in ${ADMIN_IDENTIFIERS:-}; do
+      echo "add_principal identifier.${id} qbcore.god"
+    done
+  } > "$gen"
+)
+unset FIVEM_LICENSE_KEY DB_PASSWORD
+
+# --- Start -------------------------------------------------------------------
+cfx=/opt/cfx/alpine
+log "Starte FXServer Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (FEX-Emu) ..."
+cd /data
+FEX "$cfx/opt/cfx-server/ld-musl-x86_64.so.1" \
+  --library-path "$cfx/usr/lib/v8/:$cfx/lib/:$cfx/usr/lib/" -- \
+  "$cfx/opt/cfx-server/FXServer" \
+  +set citizen_dir "$cfx/opt/cfx-server/citizen/" \
+  +set onesync on \
+  +exec /config/server.cfg "$@" <&0 &
+pid=$!
+
+# "docker stop": erst Spieler speichern lassen, dann beenden. Der Konsolenbefehl
+# "quit" hilft hier nicht, FXServer stuerzt damit unter FEX ab.
+shutdown() {
+  log "Stoppe Server ..."
+  printf 1 > "$stopper/stop.flag"
+  for _ in $(seq 1 20); do
+    [ "$(cat "$stopper/stop.flag" 2>/dev/null)" = 2 ] && break
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 1
+  done
+  [ "$(cat "$stopper/stop.flag" 2>/dev/null)" = 2 ] || log "Keine Antwort vom Server, beende trotzdem."
+  kill -TERM "$pid" 2>/dev/null || true
+}
+stopping=
+trap 'stopping=1; shutdown' TERM INT
+code=0; wait "$pid" || code=$?
+if [ -n "$stopping" ]; then exit 0; fi
+log "FXServer hat sich beendet (Code $code)."
+exit "$code"

@@ -1,0 +1,99 @@
+#!/bin/bash
+# Verwaltung des FiveM/QBCore-Servers. Uebersicht: ./manage.sh help
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+env_get() { sed -n "s/^$1=//p" .env | tail -1; }
+die() { echo "Fehler: $*" >&2; exit 1; }
+
+usage() {
+  cat <<'T'
+Aufruf: ./manage.sh BEFEHL
+
+  start              Image bauen (falls noetig) und Server starten
+  stop               Server und Datenbank stoppen, Daten bleiben erhalten
+  restart            Server neu starten, z. B. nach Aenderung von config/server.cfg
+  status             Container, Auslastung und Erreichbarkeit anzeigen
+  logs               Serverausgabe verfolgen (Ende: Strg+C)
+  console            Serverkonsole oeffnen (verlassen: Strg+P, dann Strg+Q)
+  license            Lizenzschluessel eintragen
+  db                 SQL-Konsole der Datenbank oeffnen
+  backup             Datenbank, Ressourcen und Konfiguration sichern
+  restore ORDNER     Sicherung aus backups/ zurueckspielen
+  reinstall NAME     Eine Ressource frisch laden, z. B. '[qb]/qb-core'
+T
+}
+
+case "${1:-help}" in
+  start)   docker compose up -d --build ;;
+  stop)    docker compose stop ;;
+  restart) docker compose up -d && docker compose restart fivem ;;
+  logs)    docker compose logs -f --tail 200 fivem ;;
+  console) docker attach fivem-server ;;
+  db)
+    docker compose exec db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE"' ;;
+
+  status)
+    docker compose ps
+    echo
+    docker stats --no-stream fivem-server fivem-db || true
+    port=$(env_get FIVEM_PORT)
+    echo
+    if curl -fsS -m 8 "http://127.0.0.1:$port/info.json" >/dev/null 2>&1; then
+      echo "Server antwortet auf Port $port. Im LAN: connect $(hostname -I | awk '{print $1}'):$port"
+    else
+      echo "Server antwortet (noch) nicht auf Port $port. Details: ./manage.sh logs"
+    fi ;;
+
+  license)
+    [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."
+    echo "Lizenzschluessel kostenlos erstellen: https://portal.cfx.re (Server > Registration Keys)"
+    read -r -s -p "Schluessel einfuegen (Eingabe bleibt unsichtbar): " key; echo
+    [[ "$key" =~ ^[A-Za-z0-9_]{20,}$ ]] || die "Das sieht nicht wie ein Schluessel aus. Erwartet wird cfxk_..."
+    # Ueber stdin statt Argument, damit der Schluessel nicht in der Prozessliste steht
+    printf 's/^FIVEM_LICENSE_KEY=.*/FIVEM_LICENSE_KEY=%s/\n' "$key" | sed -i -f /dev/stdin .env
+    echo "Gespeichert in .env. Uebernehmen mit: ./manage.sh start" ;;
+
+  backup)
+    umask 077
+    dir="backups/$(date +%Y-%m-%d_%H-%M-%S)"
+    mkdir -p "$dir"; chmod 700 "$dir"
+    docker compose exec -T db sh -c \
+      'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb-dump -u root --single-transaction --routines "$MARIADB_DATABASE"' \
+      | gzip > "$dir/db.sql.gz"
+    tar -czf "$dir/resources.tar.gz" -C data/server resources
+    tar -czf "$dir/config.tar.gz" config resources-custom .env
+    du -sh "$dir"
+    echo "Achtung: config.tar.gz enthaelt die .env mit Kennwoertern." ;;
+
+  restore)
+    dir="${2:-}"; [ -d "$dir" ] || dir="backups/$dir"
+    [ -n "${2:-}" ] && [ -f "$dir/db.sql.gz" ] && [ -f "$dir/resources.tar.gz" ] || die "Keine Sicherung gefunden. Vorhanden: $(ls backups 2>/dev/null | xargs)"
+    gzip -t "$dir/db.sql.gz" && gzip -t "$dir/resources.tar.gz" || die "Sicherung ist beschaedigt."
+    read -r -p "Aktuelle Datenbank und Ressourcen durch $dir ersetzen? [j/N] " a
+    [[ "$a" =~ ^[jJyY] ]] || die "Abgebrochen."
+    docker compose up -d --wait db
+    docker compose stop fivem
+    old="data/server/resources.vor-restore-$(date +%s)"
+    [ ! -e data/server/resources ] || mv data/server/resources "$old"
+    tar -xzf "$dir/resources.tar.gz" -C data/server
+    gunzip -c "$dir/db.sql.gz" | docker compose exec -T db sh -c \
+      'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -u root "$MARIADB_DATABASE"'
+    touch data/server/.schema-imported
+    docker compose up -d
+    echo "Fertig. Die vorherigen Ressourcen liegen in $old." ;;
+
+  reinstall)
+    name="${2:-}"
+    [ -n "$name" ] && cut -d'|' -f2 fivem/resources.lock | grep -qxF -- "$name" || die "Unbekannt. Namen stehen in fivem/resources.lock, Spalte 2."
+    if [ -d "data/server/resources/$name" ]; then
+      keep="data/server/alt/$(date +%Y-%m-%d_%H-%M-%S)/$name"
+      mkdir -p "$(dirname "$keep")"
+      mv "data/server/resources/$name" "$keep"
+      echo "Alte Version liegt in $keep"
+    fi
+    docker compose up -d --build && docker compose restart fivem ;;
+
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

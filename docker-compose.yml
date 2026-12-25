@@ -1,0 +1,84 @@
+name: fivem-qbcore
+
+services:
+  db:
+    # 11.4 LTS: ab 11.5 ist eine Kollation Standard, die oxmysql/mysql2 nicht kennt
+    image: mariadb:11.4
+    container_name: fivem-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=60
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-qbcore}
+      MARIADB_USER: ${DB_USER:-qbcore}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}
+      MARIADB_AUTO_UPGRADE: "1"
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - db:/var/lib/mysql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    logging: &logging
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  fivem:
+    build:
+      context: .
+      dockerfile: fivem/Dockerfile
+    image: fivem-qbcore:local
+    container_name: fivem-server
+    restart: unless-stopped
+    init: true
+    # FXServer beendet sich ohne Konsole
+    tty: true
+    stdin_open: true
+    user: "${PUID:-1000}:${PGID:-1000}"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FIVEM_LICENSE_KEY: ${FIVEM_LICENSE_KEY:-}
+      FIVEM_PORT: ${FIVEM_PORT:-30120}
+      MAX_CLIENTS: ${MAX_CLIENTS:-8}
+      QB_LOCALE: ${QB_LOCALE:-de}
+      ADMIN_IDENTIFIERS: ${ADMIN_IDENTIFIERS:-}
+      STEAM_WEB_API_KEY: ${STEAM_WEB_API_KEY:-none}
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-qbcore}
+      DB_USER: ${DB_USER:-qbcore}
+      DB_PASSWORD: ${DB_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}
+      TZ: ${TZ:-Europe/Berlin}
+    ports:
+      - "${FIVEM_PORT:-30120}:${FIVEM_PORT:-30120}/tcp"
+      - "${FIVEM_PORT:-30120}:${FIVEM_PORT:-30120}/udp"
+    volumes:
+      - ./data/server:/data
+      - ./config:/config:ro
+      - ./resources-custom:/custom:ro
+    networks: [internal]
+    stop_grace_period: 30s
+    ulimits:
+      core: 0   # Speicherabbilder waeren riesig und enthielten den Lizenzschluessel
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -m 8 http://127.0.0.1:$${FIVEM_PORT}/info.json >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10m
+    logging: *logging
+
+networks:
+  internal:
+
+volumes:
+  db:
