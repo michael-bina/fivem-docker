@@ -43,13 +43,18 @@ case "${1:-help}" in
       echo "Server antwortet auf Port $port. Im LAN: connect $(hostname -I | awk '{print $1}'):$port"
     else
       echo "Server antwortet (noch) nicht auf Port $port. Details: ./manage.sh logs"
+      # Haeufigste Ursache direkt nennen, der Container startet sonst nur endlos neu
+      why=$(docker compose logs --no-log-prefix --tail 80 fivem 2>/dev/null \
+        | grep -aoE 'Could not authenticate server license key.*|FEHLER: .*' | tail -1 | sed 's/\[fivem\].*//' || true)
+      if [ -n "$why" ]; then echo; echo "Grund: $why"; fi
+      if [[ "$why" == *license* ]]; then echo "Loesung: ./manage.sh license, danach ./manage.sh start"; fi
     fi ;;
 
   license)
     [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."
     echo "Lizenzschluessel kostenlos erstellen: https://portal.cfx.re (Server > Registration Keys)"
     read -r -s -p "Schluessel einfuegen (Eingabe bleibt unsichtbar): " key; echo
-    [[ "$key" =~ ^[A-Za-z0-9_]{20,}$ ]] || die "Das sieht nicht wie ein Schluessel aus. Erwartet wird cfxk_..."
+    [[ "$key" =~ ^cfxk_[A-Za-z0-9]+_[A-Za-z0-9]+$ ]] || die "Das ist kein vollstaendiger Schluessel. Erwartet wird cfxk_..._..., genau einmal eingefuegt."
     # Ueber stdin statt Argument, damit der Schluessel nicht in der Prozessliste steht
     printf 's/^FIVEM_LICENSE_KEY=.*/FIVEM_LICENSE_KEY=%s/\n' "$key" | sed -i -f /dev/stdin .env
     echo "Gespeichert in .env. Uebernehmen mit: ./manage.sh start" ;;

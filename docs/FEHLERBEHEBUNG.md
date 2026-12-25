@@ -9,7 +9,7 @@ Zuerst immer ansehen:
 
 | Problem | Ursache und Lösung |
 |---|---|
-| `FIVEM_LICENSE_KEY fehlt` oder Lizenz abgelehnt | `./manage.sh license`, danach `./manage.sh start`. Der Schlüssel muss im [Cfx-Portal](https://portal.cfx.re) aktiv sein. |
+| `Restarting (143)`, `FIVEM_LICENSE_KEY fehlt` oder `Could not authenticate server license key` | `./manage.sh license`, danach `./manage.sh start`. Der Schlüssel muss im [Cfx-Portal](https://portal.cfx.re) aktiv sein. |
 | `permission denied ... docker.sock` | Nach dem ersten Setup einmal ab- und wieder anmelden, dann gilt die Gruppe `docker`. |
 | `/data ist nicht beschreibbar` | `sudo chown -R $(id -u):$(id -g) data/server`, und `PUID`/`PGID` in `.env` prüfen. |
 | FEX meldet Fehler zur Seitengröße, Absturz direkt beim Start | `getconf PAGESIZE` muss `4096` zeigen. Sonst `./setup.sh` erneut ausführen (Raspberry Pi 5). |
