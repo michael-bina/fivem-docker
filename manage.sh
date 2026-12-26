@@ -4,6 +4,18 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
 env_get() { sed -n "s/^$1=//p" .env | tail -1; }
+# Aendert sich die MTU, legt Compose das Netz neu an, haengt vorhandene Container aber
+# ohne den Namen "db" wieder ein. Deshalb dann vorher alles abbauen (Daten bleiben).
+up() {
+  local want have
+  want=$(env_get DOCKER_MTU)
+  if have=$(docker network inspect fivem-qbcore_internal \
+      --format '{{index .Options "com.docker.network.driver.mtu"}}' 2>/dev/null) \
+      && [ "$have" != "${want:-1500}" ]; then
+    docker compose down
+  fi
+  docker compose up -d "$@"
+}
 die() { echo "Fehler: $*" >&2; exit 1; }
 
 usage() {
@@ -25,9 +37,9 @@ T
 }
 
 case "${1:-help}" in
-  start)   docker compose up -d --build ;;
+  start)   up --build ;;
   stop)    docker compose stop ;;
-  restart) docker compose up -d && docker compose restart fivem ;;
+  restart) up && docker compose restart fivem ;;
   logs)    docker compose logs -f --tail 200 fivem ;;
   console) docker attach fivem-server ;;
   db)
@@ -77,7 +89,7 @@ case "${1:-help}" in
     gzip -t "$dir/db.sql.gz" && gzip -t "$dir/resources.tar.gz" || die "Sicherung ist beschaedigt."
     read -r -p "Aktuelle Datenbank und Ressourcen durch $dir ersetzen? [j/N] " a
     [[ "$a" =~ ^[jJyY] ]] || die "Abgebrochen."
-    docker compose up -d --wait db
+    up --wait db
     docker compose stop fivem
     old="data/server/resources.vor-restore-$(date +%s)"
     [ ! -e data/server/resources ] || mv data/server/resources "$old"
@@ -85,7 +97,7 @@ case "${1:-help}" in
     gunzip -c "$dir/db.sql.gz" | docker compose exec -T db sh -c \
       'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -u root "$MARIADB_DATABASE"'
     touch data/server/.schema-imported
-    docker compose up -d
+    up
     echo "Fertig. Die vorherigen Ressourcen liegen in $old." ;;
 
   reinstall)
@@ -97,7 +109,7 @@ case "${1:-help}" in
       mv "data/server/resources/$name" "$keep"
       echo "Alte Version liegt in $keep"
     fi
-    docker compose up -d --build && docker compose restart fivem ;;
+    up --build && docker compose restart fivem ;;
 
   help|-h|--help) usage ;;
   *) usage; exit 1 ;;
