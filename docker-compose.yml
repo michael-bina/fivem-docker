@@ -53,6 +53,7 @@ services:
       QB_LOCALE: ${QB_LOCALE:-de}
       ADMIN_IDENTIFIERS: ${ADMIN_IDENTIFIERS:-}
       STEAM_WEB_API_KEY: ${STEAM_WEB_API_KEY:-none}
+      TXADMIN: ${TXADMIN:-false}
       DB_HOST: db
       DB_NAME: ${DB_NAME:-qbcore}
       DB_USER: ${DB_USER:-qbcore}
@@ -61,9 +62,11 @@ services:
     ports:
       - "${FIVEM_PORT:-30120}:${FIVEM_PORT:-30120}/tcp"
       - "${FIVEM_PORT:-30120}:${FIVEM_PORT:-30120}/udp"
+      - "${TXADMIN_BIND:-127.0.0.1}:40120:40120/tcp"
     volumes:
       - ./data/server:/data
-      - ./config:/config:ro
+      # Beschreibbar, damit der CFG-Editor von txAdmin speichern kann
+      - ./config:/config
       - ./resources-custom:/custom:ro
     networks: [internal]
     stop_grace_period: 30s

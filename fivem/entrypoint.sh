@@ -61,18 +61,36 @@ cfx=/opt/cfx/alpine
 if [ "$(uname -m)" = aarch64 ]; then emu=(FEX); else emu=(); fi
 log "Starte FXServer Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (${emu[0]:-ohne Emulator}) ..."
 cd /data
+args=(+set onesync on +exec /config/server.cfg)
+if [ "${TXADMIN:-false}" = true ]; then
+  # Ohne +exec startet FXServer als txAdmin und dieses startet den Spielserver
+  args=()
+  export TXHOST_DATA_PATH=/data/txadmin TXHOST_TXA_PORT=40120
+  if ! grep -qs dataPath /data/txadmin/default/config.json; then
+    ( umask 077
+      mkdir -p /data/txadmin/default/data /data/txadmin/default/logs
+      echo '{"version":2,"server":{"dataPath":"/data","cfgPath":"/config/server.cfg","onesync":"on","autoStart":true}}' \
+        > /data/txadmin/default/config.json )
+  fi
+  log "txAdmin ist eingeschaltet. Adresse und PIN: ./manage.sh txadmin"
+fi
 "${emu[@]}" "$cfx/opt/cfx-server/ld-musl-x86_64.so.1" \
   --library-path "$cfx/usr/lib/v8/:$cfx/lib/:$cfx/usr/lib/" -- \
   "$cfx/opt/cfx-server/FXServer" \
   +set citizen_dir "$cfx/opt/cfx-server/citizen/" \
-  +set onesync on \
-  +exec /config/server.cfg "$@" <&0 &
+  "${args[@]}" "$@" <&0 &
 pid=$!
 
 # "docker stop": erst Spieler speichern lassen, dann beenden. Der Konsolenbefehl
 # "quit" hilft hier nicht, FXServer stuerzt damit unter FEX ab.
 shutdown() {
   log "Stoppe Server ..."
+  # Mit txAdmin kann der Spielserver aus sein, dann gibt es nichts zu speichern
+  if [ "${TXADMIN:-false}" = true ] \
+      && ! curl -fsS -m 3 "http://127.0.0.1:${FIVEM_PORT}/info.json" >/dev/null 2>&1; then
+    kill -TERM "$pid" 2>/dev/null || true
+    return 0
+  fi
   printf 1 > "$stopper/stop.flag"
   for _ in $(seq 1 20); do
     [ "$(cat "$stopper/stop.flag" 2>/dev/null)" = 2 ] && break

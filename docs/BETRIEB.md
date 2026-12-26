@@ -12,6 +12,8 @@
 | `QB_LOCALE` | Sprache der Skripte. Fehlt sie in einem Skript, erscheint dort Englisch |
 | `ADMIN_IDENTIFIERS` | Admins mit allen Rechten |
 | `STEAM_WEB_API_KEY` | Optional für die Steam-Anmeldung |
+| `TXADMIN` | `true` schaltet die Weboberfläche txAdmin ein |
+| `TXADMIN_BIND` | `127.0.0.1` = txAdmin nur über SSH-Tunnel, `0.0.0.0` = im ganzen Netz |
 | `DB_*` | Datenbank. Nach dem ersten Start nicht mehr ändern, MariaDB übernimmt neue Kennwörter nicht |
 | `PUID`, `PGID` | Besitzer der Dateien unter `data/` |
 | `DOCKER_MTU` | Paketgröße im Docker-Netz, wird bei jedem `./setup.sh` neu ermittelt |
@@ -30,6 +32,29 @@ Die Ressourcen liegen nach dem ersten Start unter `data/server/resources/`, z. B
 Ordner mit `fxmanifest.lua` nach `resources-custom/` legen und `./manage.sh restart` ausführen. Sie starten automatisch und lassen sich mit committen. `resources-custom/beispiel` zeigt den Aufbau und darf gelöscht werden.
 
 Bei jedem Start wird der Ordner neu in den Server kopiert. Deshalb immer in `resources-custom/` bearbeiten, nicht in `data/server/resources/[custom]`.
+
+## Weboberfläche txAdmin
+
+txAdmin steckt im FXServer und zeigt Konsole, Spieler, Sperren und geplante Neustarts im
+Browser. QBCore, Datenbank und `server.cfg` bleiben dabei, wie sie sind.
+
+1. In der `.env` `TXADMIN=true` setzen (fehlt die Zeile, einfach ergänzen).
+2. `./manage.sh start`
+3. `./manage.sh txadmin` zeigt Adresse und PIN.
+4. Den SSH-Befehl aus der Ausgabe auf dem eigenen PC ausführen und offen lassen, dann
+   http://localhost:40120 öffnen, die PIN eingeben und das Hauptkonto mit Cfx.re verknüpfen.
+5. Einmal `./manage.sh restart`.
+
+**Solange kein Hauptkonto angelegt ist, startet txAdmin den Spielserver nicht.** Mach
+Schritt 1 bis 5 also am Stück.
+
+- **Zugriff ohne Tunnel:** `TXADMIN_BIND=0.0.0.0` öffnet Port 40120 im ganzen Netz. Die Seite ist unverschlüsselt, und wer sich anmeldet, steuert den ganzen Server. Im Heimnetz ist das vertretbar, im Internet besser beim Tunnel bleiben. `ufw` schützt den Port nicht.
+- **Konsole:** Mit txAdmin die „Live Console“ im Browser benutzen, nicht `./manage.sh console`.
+- **Geplante Neustarts:** Settings → FXServer → Restart Schedule.
+- **Rezepte (Recipes) nicht ausführen:** Sie installieren einen zweiten Server.
+- **Ausschalten:** `TXADMIN=false`, dann `./manage.sh start`.
+
+Die txAdmin-Daten liegen in `data/server/txadmin` und sind in `./manage.sh backup` enthalten.
 
 ## Updates
 

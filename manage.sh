@@ -29,6 +29,7 @@ Aufruf: ./manage.sh BEFEHL
   logs               Serverausgabe verfolgen (Ende: Strg+C)
   console            Serverkonsole oeffnen (verlassen: Strg+P, dann Strg+Q)
   license            Lizenzschluessel eintragen
+  txadmin            Adresse und PIN der Weboberflaeche txAdmin anzeigen
   db                 SQL-Konsole der Datenbank oeffnen
   backup             Datenbank, Ressourcen und Konfiguration sichern
   restore ORDNER     Sicherung aus backups/ zurueckspielen
@@ -62,6 +63,23 @@ case "${1:-help}" in
       if [[ "$why" == *license* ]]; then echo "Loesung: ./manage.sh license, danach ./manage.sh start"; fi
     fi ;;
 
+  txadmin)
+    [ "$(env_get TXADMIN)" = true ] || die "txAdmin ist aus. In der .env TXADMIN=true setzen, danach ./manage.sh start"
+    ip=$(hostname -I | awk '{print $1}')
+    if [ "$(env_get TXADMIN_BIND)" = 0.0.0.0 ]; then
+      echo "Adresse: http://$ip:40120"
+    else
+      echo "Auf deinem PC ausfuehren und offen lassen:  ssh -L 40120:127.0.0.1:40120 $(id -un)@$ip"
+      echo "Dann im Browser oeffnen:                    http://localhost:40120"
+    fi
+    if [ -f data/server/txadmin/admins.json ]; then
+      echo "Das Hauptkonto ist schon angelegt."
+    else
+      pin=$(docker compose logs --no-log-prefix fivem 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
+        | grep -A1 'Use the PIN below' | grep -oE '[0-9]{4}[^0-9:]*$' | grep -oE '^[0-9]{4}' | tail -1 || true)
+      echo "PIN fuer die erste Anmeldung: ${pin:-noch nicht da, gleich noch einmal versuchen}"
+    fi ;;
+
   license)
     [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."
     echo "Lizenzschluessel kostenlos erstellen: https://portal.cfx.re (Server > Registration Keys)"
@@ -78,7 +96,8 @@ case "${1:-help}" in
     docker compose exec -T db sh -c \
       'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb-dump -u root --single-transaction --routines "$MARIADB_DATABASE"' \
       | gzip > "$dir/db.sql.gz"
-    tar -czf "$dir/resources.tar.gz" -C data/server resources
+    tx=(); [ ! -d data/server/txadmin ] || tx=(txadmin)
+    tar -czf "$dir/resources.tar.gz" -C data/server resources "${tx[@]}"
     tar -czf "$dir/config.tar.gz" config resources-custom .env
     du -sh "$dir"
     echo "Achtung: config.tar.gz enthaelt die .env mit Kennwoertern." ;;

@@ -6,3 +6,6 @@
 /backups/
 __pycache__/
 .claude/
+
+# Sicherungskopie des CFG-Editors von txAdmin
+/config/*.bkp
