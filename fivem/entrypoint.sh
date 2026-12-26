@@ -58,9 +58,10 @@ unset FIVEM_LICENSE_KEY DB_PASSWORD
 
 # --- Start -------------------------------------------------------------------
 cfx=/opt/cfx/alpine
-log "Starte FXServer Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (FEX-Emu) ..."
+if [ "$(uname -m)" = aarch64 ]; then emu=(FEX); else emu=(); fi
+log "Starte FXServer Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (${emu[0]:-ohne Emulator}) ..."
 cd /data
-FEX "$cfx/opt/cfx-server/ld-musl-x86_64.so.1" \
+"${emu[@]}" "$cfx/opt/cfx-server/ld-musl-x86_64.so.1" \
   --library-path "$cfx/usr/lib/v8/:$cfx/lib/:$cfx/usr/lib/" -- \
   "$cfx/opt/cfx-server/FXServer" \
   +set citizen_dir "$cfx/opt/cfx-server/citizen/" \

@@ -45,7 +45,7 @@ case "${1:-help}" in
       echo "Server antwortet (noch) nicht auf Port $port. Details: ./manage.sh logs"
       # Haeufigste Ursache direkt nennen, der Container startet sonst nur endlos neu
       why=$(docker compose logs --no-log-prefix --tail 80 fivem 2>/dev/null \
-        | grep -aoE 'Could not authenticate server license key.*|FEHLER: .*' | tail -1 | sed 's/\[fivem\].*//' || true)
+        | grep -aoE 'Could not authenticate server license key[^[]*|FEHLER: .*' | tail -1 | tr -d '\033\r' || true)
       if [ -n "$why" ]; then echo; echo "Grund: $why"; fi
       if [[ "$why" == *license* ]]; then echo "Loesung: ./manage.sh license, danach ./manage.sh start"; fi
     fi ;;

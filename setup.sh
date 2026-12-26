@@ -1,5 +1,5 @@
 #!/bin/bash
-# Richtet den FiveM/QBCore-Server auf einem Raspberry Pi ein.
+# Richtet den FiveM/QBCore-Server ein (Raspberry Pi oder x86-Rechner mit Debian/Ubuntu).
 # Kann beliebig oft ausgefuehrt werden, vorhandene Werte bleiben erhalten.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
@@ -12,9 +12,13 @@ ask()  { local a; read -r -p "$1 [j/N] " a; [[ "$a" =~ ^[jJyY] ]]; }
 [ "$(id -u)" -ne 0 ] || die "Bitte ohne sudo starten. Das Skript fragt selbst nach dem Kennwort."
 
 say "Pruefe Hardware und System"
-[ "$(uname -m)" = aarch64 ] && [ "$(dpkg --print-architecture)" = arm64 ] \
-  || die "Es wird ein 64-Bit-System gebraucht (Raspberry Pi OS 64-bit)."
-tr -d '\0' < /proc/device-tree/model 2>/dev/null && echo
+command -v dpkg >/dev/null || die "Unterstuetzt werden Debian, Raspberry Pi OS und Ubuntu."
+arch=$(dpkg --print-architecture)
+case "$(uname -m)/$arch" in
+  aarch64/arm64|x86_64/amd64) ;;
+  *) die "Es wird ein 64-Bit-System gebraucht (arm64 oder amd64). Gefunden: $(uname -m)/$arch" ;;
+esac
+if [ -r /proc/device-tree/model ]; then tr -d '\0' < /proc/device-tree/model; echo; else echo "Rechner: $(uname -m)"; fi
 mem=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "$mem" -ge 3500 ] || warn "Nur ${mem} MB RAM. Empfohlen sind mindestens 4 GB, besser 8 GB."
 free=$(df -Pm . | awk 'NR==2 {print $4}')
@@ -36,11 +40,13 @@ fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   say "Installiere Docker aus dem offiziellen Docker-Repository"
   . /etc/os-release
+  case " $ID ${ID_LIKE:-} " in *" ubuntu "*) distro=ubuntu ;; *) distro=debian ;; esac
+  codename=${UBUNTU_CODENAME:-$VERSION_CODENAME}
   sudo apt-get update
   sudo apt-get install -y ca-certificates curl
   sudo install -m 0755 -d /etc/apt/keyrings
-  sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-  echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" \
+  sudo curl -fsSL "https://download.docker.com/linux/$distro/gpg" -o /etc/apt/keyrings/docker.asc
+  echo "deb [arch=$arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$distro $codename stable" \
     | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
   sudo apt-get update
   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin

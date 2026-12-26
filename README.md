@@ -1,6 +1,6 @@
 # FiveM + QBCore auf dem Raspberry Pi (Docker)
 
-Ein kompletter FiveM-Roleplay-Server mit aktuellem [QBCore](https://github.com/qbcore-fivem) und MariaDB für Raspberry Pi. Ein Skript richtet alles ein. Alle Versionen sind festgeschrieben, dadurch bekommt jeder Pi denselben Stand.
+Ein kompletter FiveM-Roleplay-Server mit aktuellem [QBCore](https://github.com/qbcore-fivem) und MariaDB für Raspberry Pi. Läuft genauso auf normalen x86-Rechnern mit Ubuntu oder Debian. Ein Skript richtet alles ein. Alle Versionen sind festgeschrieben, dadurch bekommt jede Installation denselben Stand.
 
 | Bestandteil | Version |
 |---|---|
@@ -9,12 +9,14 @@ Ein kompletter FiveM-Roleplay-Server mit aktuellem [QBCore](https://github.com/q
 | QBCore | offizielles txAdmin-Rezept, 72 Pakete auf feste Commits gesetzt |
 | Datenbank | MariaDB 11.4 LTS |
 
-> **Warum ein Emulator?** FiveM gibt es nur für x86-Prozessoren, der Raspberry Pi hat einen ARM-Prozessor. FEX-Emu übersetzt das Programm zur Laufzeit. Das kostet Leistung und wird von Cfx.re nicht offiziell unterstützt.
+> **Warum ein Emulator?** FiveM gibt es nur für x86-Prozessoren, der Raspberry Pi hat einen ARM-Prozessor. FEX-Emu übersetzt das Programm zur Laufzeit. Das kostet Leistung und wird von Cfx.re nicht offiziell unterstützt. Auf x86-Rechnern läuft FiveM direkt, ohne Emulator. Das Setup erkennt das selbst.
 
 ## Voraussetzungen
 
-- Raspberry Pi 4 oder 5, empfohlen mit 8 GB RAM. Getestet auf einem **Pi 4 mit 8 GB**.
-- **64-Bit**-System auf Basis von Debian, z. B. Raspberry Pi OS (64-bit). Getestet mit Debian 13.
+- Eines von beiden:
+  - Raspberry Pi 4 oder 5, empfohlen mit 8 GB RAM. Getestet auf einem **Pi 4 mit 8 GB**.
+  - PC, Server oder virtuelle Maschine mit x86-Prozessor (amd64), mindestens 4 GB RAM.
+- **64-Bit**-System: Raspberry Pi OS, Debian oder Ubuntu. Getestet mit Debian 13 auf dem Pi. Unter Ubuntu 22.04 und 24.04 (x86) sowie 24.04 (ARM) sind Setup und Serverstart bis zur Lizenzprüfung getestet.
 - Etwa 8 GB freier Speicher. Eine SSD ist schneller und haltbarer als eine SD-Karte.
 - Ein kostenloser **Lizenzschlüssel** (`cfxk_...`) von <https://portal.cfx.re>.
 

@@ -1,4 +1,4 @@
-# FXServer (x86_64) auf ARM64 mit FEX-Emu.
+# FXServer (x86_64). Auf ARM64 laeuft er ueber FEX-Emu, auf x86-Rechnern direkt.
 # Die drei FXSERVER_*-Werte pflegt tools/update_lock.py.
 
 FROM ubuntu:24.04 AS artifact
@@ -22,13 +22,17 @@ RUN curl -fsSL --retry 5 -o /tmp/fx.tar.xz "$FXSERVER_URL" \
 
 FROM ubuntu:24.04
 COPY fivem/fex-ppa.asc /etc/apt/keyrings/fex-ppa.asc
-RUN chmod 644 /etc/apt/keyrings/fex-ppa.asc \
- && echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/fex-ppa.asc] http://ppa.launchpadcontent.net/fex-emu/fex/ubuntu noble main" \
-      > /etc/apt/sources.list.d/fex.list \
+# Das armv8.0-Paket laeuft auf Pi 4 und Pi 5, neuere CPU-Funktionen erkennt FEX selbst
+RUN fex= \
+ && if [ "$(dpkg --print-architecture)" = arm64 ]; then \
+      fex=fex-emu-armv8.0; \
+      chmod 644 /etc/apt/keyrings/fex-ppa.asc; \
+      echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/fex-ppa.asc] http://ppa.launchpadcontent.net/fex-emu/fex/ubuntu noble main" \
+        > /etc/apt/sources.list.d/fex.list; \
+    fi \
  && apt-get update \
- # Das armv8.0-Paket laeuft auf Pi 4 und Pi 5, neuere CPU-Funktionen erkennt FEX selbst
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip tzdata mariadb-client fex-emu-armv8.0 \
+      ca-certificates curl unzip tzdata mariadb-client $fex \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=artifact /opt/cfx /opt/cfx
 COPY fivem/resources.lock /opt/fivem/resources.lock
