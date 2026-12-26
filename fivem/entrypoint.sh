@@ -87,7 +87,7 @@ fi
   "$cfx/opt/cfx-server/FXServer" \
   +set citizen_dir "$cfx/opt/cfx-server/citizen/" \
   "${args[@]}" "$@" <&0 &
-pid=$!
+pid=$!; started=$SECONDS
 
 # "docker stop": erst Spieler speichern lassen, dann beenden. Der Konsolenbefehl
 # "quit" hilft hier nicht, FXServer stuerzt damit unter FEX ab.
@@ -113,4 +113,8 @@ trap 'stopping=1; shutdown' TERM INT
 code=0; wait "$pid" || code=$?
 if [ -n "$stopping" ]; then exit 0; fi
 log "FXServer hat sich beendet (Code $code)."
+# VMP beendet sich bei abgelehntem Schluessel so abrupt, dass die eigene Meldung oft fehlt
+if [ "$PLATFORM" = vmp ] && [ "$code" = 1 ] && [ $((SECONDS - started)) -lt 60 ]; then
+  die "VMP hat den Start abgelehnt, fast immer wegen eines ungueltigen Schluessels. Neu eintragen: ./manage.sh license vmp"
+fi
 exit "$code"

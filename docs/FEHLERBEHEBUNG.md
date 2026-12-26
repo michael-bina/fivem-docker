@@ -15,6 +15,8 @@ Zuerst immer ansehen:
 | `/data ist nicht beschreibbar` | `sudo chown -R $(id -u):$(id -g) data/server`, und `PUID`/`PGID` in `.env` prüfen. |
 | FEX meldet Fehler zur Seitengröße, Absturz direkt beim Start | `getconf PAGESIZE` muss `4096` zeigen. Sonst `./setup.sh` erneut ausführen (Raspberry Pi 5). |
 | `Nicht alle Downloads haben geklappt` | Internet oder GitHub kurz gestört. Der Container startet neu und lädt nur Fehlendes nach. |
+| `VMP hat den Start abgelehnt` oder `Invalid license` | Den Schlüssel auf [dev.vmp.ir](https://dev.vmp.ir) prüfen, dann `./manage.sh license vmp` und `./manage.sh start`. |
+| VMP: Spieler werden mit „no valid license“ abgewiesen | Steam Web API Key fehlt: `./manage.sh steamkey`, dann `./manage.sh start`. Der Spieler muss Steam geöffnet haben. |
 | `SSL connection timeout` bei Downloads, außerhalb von Docker geht es aber | Die Paketgröße im Docker-Netz ist zu groß, häufig bei VPS, VPN oder Mobilfunk. `git pull`, dann `./setup.sh` erneut ausführen. |
 | `Datenbank db nicht erreichbar` | `docker compose logs db`. Wurde `DB_PASSWORD` nach dem ersten Start geändert? Dann den alten Wert wiederherstellen. |
 | Im LAN erreichbar, von außen nicht | Siehe unten. |
