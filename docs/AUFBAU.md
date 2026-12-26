@@ -32,7 +32,7 @@ Die Datenbank liegt im Docker-Volume `fivem-qbcore_db`.
 2. `resources-custom/` als `[custom]` hineinkopieren.
 3. Beim ersten Mal das QBCore-Schema in die Datenbank importieren.
 4. Aus der `.env` die Datei `data/server/.generated.cfg` mit Port, Lizenz und Datenbankzugang schreiben.
-5. FXServer über FEX-Emu starten.
+5. FXServer starten, auf ARM64 über FEX-Emu, auf x86 direkt.
 
 ## Entscheidungen
 
