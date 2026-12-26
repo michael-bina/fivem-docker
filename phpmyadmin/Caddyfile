@@ -1,0 +1,35 @@
+# HTTPS und zusaetzliche Kennwortabfrage vor phpMyAdmin
+{
+	admin off
+	# Browser schicken bei einer IP-Adresse keinen Namen mit
+	default_sni {$PHPMYADMIN_HOST}
+}
+
+(tls_public) {
+	tls {
+		issuer acme {
+			# Zertifikate fuer IP-Adressen gibt Let's Encrypt nur in dieser Form aus
+			profile shortlived
+		}
+	}
+}
+(tls_intern) {
+	tls internal
+}
+
+https://{$PHPMYADMIN_HOST} {
+	import tls_{$PHPMYADMIN_TLS}
+	basic_auth {
+		admin {$DOOR_HASH}
+	}
+	request_body {
+		max_size 64MB
+	}
+	header {
+		-Server
+		X-Robots-Tag "noindex, nofollow"
+	}
+	reverse_proxy phpmyadmin:80 {
+		header_up -Authorization
+	}
+}

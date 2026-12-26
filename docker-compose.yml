@@ -80,6 +80,53 @@ services:
       start_period: 10m
     logging: *logging
 
+  # Nur mit COMPOSE_PROFILES=phpmyadmin, siehe ./manage.sh phpmyadmin
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: fivem-phpmyadmin
+    profiles: [phpmyadmin]
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      PMA_HOST: db
+      UPLOAD_LIMIT: 64M
+      HIDE_PHP_VERSION: "true"
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - ./phpmyadmin/config.user.inc.php:/etc/phpmyadmin/config.user.inc.php:ro
+    networks: [internal]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  web:
+    image: caddy:2
+    container_name: fivem-web
+    profiles: [phpmyadmin]
+    restart: unless-stopped
+    depends_on: [phpmyadmin]
+    environment:
+      PHPMYADMIN_HOST: ${PHPMYADMIN_HOST:-localhost}
+      PHPMYADMIN_TLS: ${PHPMYADMIN_TLS:-intern}
+      DOOR_PASSWORD: ${PHPMYADMIN_PASSWORD:-}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        [ -n "$$DOOR_PASSWORD" ] || { echo "PHPMYADMIN_PASSWORD fehlt"; sleep 10; exit 1; }
+        DOOR_HASH=$$(printf '%s\n' "$$DOOR_PASSWORD" | caddy hash-password) || exit 1
+        export DOOR_HASH; unset DOOR_PASSWORD
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    ports:
+      - "80:80/tcp"     # Zertifikat und Weiterleitung auf HTTPS
+      - "443:443/tcp"
+    volumes:
+      - ./phpmyadmin/Caddyfile:/etc/caddy/Caddyfile:ro
+      - web:/data
+    networks: [internal]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
 networks:
   internal:
     driver_opts:
@@ -88,3 +135,4 @@ networks:
 
 volumes:
   db:
+  web:

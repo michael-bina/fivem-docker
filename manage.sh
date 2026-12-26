@@ -4,6 +4,15 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
 env_get() { sed -n "s/^$1=//p" .env | tail -1; }
+# Wert ersetzen oder ergaenzen, ueber stdin, damit nichts in der Prozessliste steht
+env_put() {
+  grep -q "^$1=" .env || echo "$1=" >> .env
+  printf 's|^%s=.*|%s=%s|\n' "$1" "$1" "$2" | sed -i -f /dev/stdin .env
+}
+random() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+sql_root() {
+  docker compose exec -T db sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -u root'
+}
 # Aendert sich die MTU, legt Compose das Netz neu an, haengt vorhandene Container aber
 # ohne den Namen "db" wieder ein. Deshalb dann vorher alles abbauen (Daten bleiben).
 up() {
@@ -30,6 +39,7 @@ Aufruf: ./manage.sh BEFEHL
   console            Serverkonsole oeffnen (verlassen: Strg+P, dann Strg+Q)
   license            Lizenzschluessel eintragen
   txadmin            Adresse und PIN der Weboberflaeche txAdmin anzeigen
+  phpmyadmin         Zugangsdaten anzeigen. Mit "on [ADRESSE]" ein-, mit "off" ausschalten
   db                 SQL-Konsole der Datenbank oeffnen
   backup             Datenbank, Ressourcen und Konfiguration sichern
   restore ORDNER     Sicherung aus backups/ zurueckspielen
@@ -79,6 +89,52 @@ case "${1:-help}" in
         | grep -A1 'Use the PIN below' | grep -oE '[0-9]{4}[^0-9:]*$' | grep -oE '^[0-9]{4}' | tail -1 || true)
       echo "PIN fuer die erste Anmeldung: ${pin:-noch nicht da, gleich noch einmal versuchen}"
     fi ;;
+
+  phpmyadmin)
+    case "${2:-}" in
+      on)
+        host=${3:-$(env_get PHPMYADMIN_HOST)}
+        host=${host:-$(hostname -I | awk '{print $1}')}
+        [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || die "Ungueltige Adresse: $host"
+        # Fuer private Adressen gibt es keine oeffentlichen Zertifikate
+        tls=public
+        private='^(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)'
+        if [[ "$host" =~ $private ]] || [[ "$host" != *.* ]] || [[ "$host" == *.local ]]; then
+          tls=intern
+        fi
+        [ -n "$(env_get PHPMYADMIN_PASSWORD)" ] || env_put PHPMYADMIN_PASSWORD "$(random)"
+        [ -n "$(env_get PHPMYADMIN_DB_PASSWORD)" ] || env_put PHPMYADMIN_DB_PASSWORD "$(random)"
+        env_put PHPMYADMIN_HOST "$host"
+        env_put PHPMYADMIN_TLS "$tls"
+        up --wait db
+        # Eigenes Konto, damit das Kennwort des Spielservers nie im Browser landet
+        sql_root <<S
+CREATE USER IF NOT EXISTS 'verwaltung'@'%';
+ALTER USER 'verwaltung'@'%' IDENTIFIED BY '$(env_get PHPMYADMIN_DB_PASSWORD)' ACCOUNT UNLOCK;
+GRANT ALL PRIVILEGES ON \`$(env_get DB_NAME)\`.* TO 'verwaltung'@'%';
+S
+        env_put COMPOSE_PROFILES phpmyadmin
+        docker compose pull -q phpmyadmin web
+        docker compose up -d phpmyadmin web
+        echo "Eingeschaltet. Zugangsdaten: ./manage.sh phpmyadmin" ;;
+      off)
+        docker compose --profile phpmyadmin stop web phpmyadmin
+        env_put COMPOSE_PROFILES ""
+        echo "ALTER USER IF EXISTS 'verwaltung'@'%' ACCOUNT LOCK;" | sql_root
+        echo "phpMyAdmin ist aus, das Datenbank-Konto ist gesperrt." ;;
+      "")
+        [ "$(env_get COMPOSE_PROFILES)" = phpmyadmin ] || die "phpMyAdmin ist aus. Einschalten: ./manage.sh phpmyadmin on"
+        cat <<T
+Adresse:  https://$(env_get PHPMYADMIN_HOST)/
+
+1. Abfrage im Browser:   Benutzer  admin
+                         Kennwort  $(env_get PHPMYADMIN_PASSWORD)
+2. Anmeldung phpMyAdmin: Benutzer  verwaltung
+                         Kennwort  $(env_get PHPMYADMIN_DB_PASSWORD)
+T
+        ;;
+      *) die "Aufruf: ./manage.sh phpmyadmin [on [ADRESSE] | off]" ;;
+    esac ;;
 
   license)
     [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."

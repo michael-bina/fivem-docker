@@ -14,6 +14,7 @@
 | `STEAM_WEB_API_KEY` | Optional für die Steam-Anmeldung |
 | `TXADMIN` | `true` schaltet die Weboberfläche txAdmin ein |
 | `TXADMIN_BIND` | `127.0.0.1` = txAdmin nur über SSH-Tunnel, `0.0.0.0` = im ganzen Netz |
+| `PHPMYADMIN_*`, `COMPOSE_PROFILES` | phpMyAdmin, wird von `./manage.sh phpmyadmin on` ausgefüllt |
 | `DB_*` | Datenbank. Nach dem ersten Start nicht mehr ändern, MariaDB übernimmt neue Kennwörter nicht |
 | `PUID`, `PGID` | Besitzer der Dateien unter `data/` |
 | `DOCKER_MTU` | Paketgröße im Docker-Netz, wird bei jedem `./setup.sh` neu ermittelt |
@@ -55,6 +56,32 @@ Schritt 1 bis 5 also am Stück.
 - **Ausschalten:** `TXADMIN=false`, dann `./manage.sh start`.
 
 Die txAdmin-Daten liegen in `data/server/txadmin` und sind in `./manage.sh backup` enthalten.
+
+## Datenbank im Browser: phpMyAdmin
+
+```bash
+./manage.sh phpmyadmin on    # einschalten
+./manage.sh phpmyadmin       # Adresse und Zugangsdaten anzeigen
+./manage.sh phpmyadmin off   # ausschalten
+```
+
+Der Spielserver läuft dabei weiter. So ist der Zugang geschützt:
+
+- Nur über HTTPS. phpMyAdmin selbst hat keinen offenen Port.
+- Zwei Kennwörter, beide zufällig erzeugt: zuerst die Abfrage im Browser, dann die Anmeldung in phpMyAdmin.
+- Eigenes Datenbank-Konto `verwaltung`, nur für die QBCore-Datenbank. `root` ist gesperrt. Das Kennwort des Spielservers ändert sich nicht.
+
+**Aus dem Internet:** Die Ports `80` und `443` (TCP) müssen frei und erreichbar sein, `80` auch
+für die Verlängerung des Zertifikats. Es gilt sowohl für IP-Adressen als auch für Domains:
+`./manage.sh phpmyadmin on db.example.de`
+
+**Im Heimnetz:** Bei privaten Adressen erzeugt der Server selbst ein Zertifikat, davor warnt der Browser.
+
+**Beim Bearbeiten beachten:** QBCore speichert Spieler laufend. Änderungen an einem Spieler, der
+gerade online ist, werden überschrieben. Vor größeren Änderungen `./manage.sh backup` ausführen.
+
+Neue Versionen lädt `docker compose pull phpmyadmin web && ./manage.sh start`. Weil die Seite im
+Internet steht, bitte regelmäßig machen.
 
 ## Updates
 
