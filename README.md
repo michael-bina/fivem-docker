@@ -96,6 +96,7 @@ Nach einem Neustart des Raspberry Pi startet der Server von selbst.
 
 ## Weitere Doku
 
+- [VMP](docs/VMP.md): Zweite Plattform, umschaltbar mit `./manage.sh use fivem|vmp`
 - [Betrieb](docs/BETRIEB.md): Einstellungen, eigene Skripte, Updates, Sicherung, Umzug auf einen anderen Pi
 - [Aufbau](docs/AUFBAU.md): wie die Container funktionieren und warum
 - [Fehlerbehebung](docs/FEHLERBEHEBUNG.md): häufige Probleme und Lösungen

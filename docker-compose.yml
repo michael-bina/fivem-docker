@@ -31,7 +31,10 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  fivem:
+  # Es laeuft immer nur einer: fivem oder vmp. Umschalten: ./manage.sh use fivem|vmp
+  # Beide benutzen denselben Port, den zweiten Start lehnt Docker deshalb ab.
+  fivem: &game
+    profiles: [fivem]
     build:
       context: .
       dockerfile: fivem/Dockerfile
@@ -46,8 +49,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      FIVEM_LICENSE_KEY: ${FIVEM_LICENSE_KEY:-}
+    environment: &game-env
+      PLATFORM: fivem
+      LICENSE_KEY: ${FIVEM_LICENSE_KEY:-}
       FIVEM_PORT: ${FIVEM_PORT:-30120}
       MAX_CLIENTS: ${MAX_CLIENTS:-8}
       QB_LOCALE: ${QB_LOCALE:-de}
@@ -79,6 +83,33 @@ services:
       retries: 5
       start_period: 10m
     logging: *logging
+
+  vmp:
+    <<: *game
+    profiles: [vmp]
+    build:
+      context: .
+      dockerfile: fivem/Dockerfile
+      args:
+        # Diese drei Werte pflegt tools/update_lock.py
+        FXSERVER_BUILD: "110756"
+        FXSERVER_URL: https://vmp.724548.ir.cdn.ir/artifacts/linux/16915-8f9122732a70f623c4b96cb7372b9f5754e98ac7/vmp.tar.xz
+        FXSERVER_SHA256: 1f5973d0d88862b58816770418e555da925a0dca56dbc096c8b844018e5d70e7
+    image: vmp-qbcore:local
+    container_name: vmp-server
+    environment:
+      <<: *game-env
+      PLATFORM: vmp
+      # Nur der VMP-Schluessel. Der FiveM-Schluessel darf nie an VMP gehen.
+      LICENSE_KEY: ${VMP_LICENSE_KEY:-}
+      ADMIN_IDENTIFIERS: ${VMP_ADMIN_IDENTIFIERS:-}
+      TXADMIN: ${VMP_TXADMIN:-false}
+    volumes:
+      # Eigener Datenordner, aber dieselben Ressourcen wie FiveM
+      - ./data/vmp:/data
+      - ./data/server/resources:/data/resources
+      - ./config:/config
+      - ./resources-custom:/custom:ro
 
   # Nur mit COMPOSE_PROFILES=phpmyadmin, siehe ./manage.sh phpmyadmin
   phpmyadmin:

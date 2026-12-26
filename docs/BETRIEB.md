@@ -7,14 +7,16 @@
 | Variable | Bedeutung |
 |---|---|
 | `FIVEM_LICENSE_KEY` | Lizenzschlüssel, verdeckt eintragen mit `./manage.sh license` |
+| `VMP_*` | Zweite Plattform, siehe [VMP](VMP.md) |
 | `FIVEM_PORT` | Port für Spieler (TCP und UDP) |
 | `MAX_CLIENTS` | Spielerplätze |
 | `QB_LOCALE` | Sprache der Skripte. Fehlt sie in einem Skript, erscheint dort Englisch |
 | `ADMIN_IDENTIFIERS` | Admins mit allen Rechten |
-| `STEAM_WEB_API_KEY` | Optional für die Steam-Anmeldung |
+| `STEAM_WEB_API_KEY` | Steam-Anmeldung, eintragen mit `./manage.sh steamkey`. Für VMP nötig |
 | `TXADMIN` | `true` schaltet die Weboberfläche txAdmin ein |
 | `TXADMIN_BIND` | `127.0.0.1` = txAdmin nur über SSH-Tunnel, `0.0.0.0` = im ganzen Netz |
-| `PHPMYADMIN_*`, `COMPOSE_PROFILES` | phpMyAdmin, wird von `./manage.sh phpmyadmin on` ausgefüllt |
+| `PHPMYADMIN_*` | phpMyAdmin, wird von `./manage.sh phpmyadmin on` ausgefüllt |
+| `COMPOSE_PROFILES` | Welche Teile laufen (`fivem` oder `vmp`, dazu `phpmyadmin`), wird von `./manage.sh` gepflegt |
 | `DB_*` | Datenbank. Nach dem ersten Start nicht mehr ändern, MariaDB übernimmt neue Kennwörter nicht |
 | `PUID`, `PGID` | Besitzer der Dateien unter `data/` |
 | `DOCKER_MTU` | Paketgröße im Docker-Netz, wird bei jedem `./setup.sh` neu ermittelt |

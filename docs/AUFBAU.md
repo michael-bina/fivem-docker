@@ -12,7 +12,7 @@ Spieler ──TCP+UDP 30120──> fivem-server ──internes Docker-Netz──
 |---|---|
 | `setup.sh` | Ersteinrichtung, kann gefahrlos wiederholt werden |
 | `manage.sh` | Täglicher Betrieb |
-| `docker-compose.yml` | Die beiden Container |
+| `docker-compose.yml` | Alle Container |
 | `.env.example` | Vorlage für `.env` |
 | `config/server.cfg` | FiveM-Konfiguration |
 | `resources-custom/` | Eigene Ressourcen |

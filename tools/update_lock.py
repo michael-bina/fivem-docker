@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aktualisiert fivem/resources.lock und das FXServer-Artifact im Dockerfile.
+"""Aktualisiert fivem/resources.lock und die Server-Builds von FiveM und VMP.
 
 Quelle ist das offizielle QBCore-Rezept fuer txAdmin. Jeder Branch wird auf den
 aktuellen Commit festgeschrieben, damit jede Installation denselben Stand hat.
@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RECIPE_REPO = "https://github.com/qbcore-fivem/txAdminRecipe"
 CHANGELOG = "https://changelogs-live.fivem.net/api/changelog/versions/linux/server"
+VMP_BUILDS = "https://api.vmp.ir/artifact/get.php"
 
 
 def fetch(url):
@@ -114,6 +115,17 @@ def main():
         text = re.sub(rf"^ARG FXSERVER_{key}=.*$", f"ARG FXSERVER_{key}={val}", text, flags=re.M)
     df.write_text(text, encoding="utf-8", newline="\n")
     print(f"FXServer Build {build} ({digest[:12]}...)")
+
+    # VMP nennt keine Pruefsumme. Sie wird hier berechnet und haelt den Stand nur fest.
+    linux = [a for a in json.loads(fetch(VMP_BUILDS)[0]) if a["type"] == 2]
+    new = max(linux, key=lambda a: a["ts"])
+    digest = hashlib.sha256(fetch(new["url"])[0]).hexdigest()
+    dc = ROOT / "docker-compose.yml"
+    text = dc.read_text(encoding="utf-8")
+    for key, val in (("BUILD", f'"{new["pipeline_id"]}"'), ("URL", new["url"]), ("SHA256", digest)):
+        text = re.sub(rf"^(\s+FXSERVER_{key}:) .*$", rf"\1 {val}", text, flags=re.M)
+    dc.write_text(text, encoding="utf-8", newline="\n")
+    print(f"VMP Build {new['pipeline_id']} ({digest[:12]}...)")
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ mtu=$(cat "/sys/class/net/$dev/mtu" 2>/dev/null || echo 1500)
 sed -i '/^DOCKER_MTU=/d' .env
 echo "DOCKER_MTU=$mtu" >> .env
 echo "Netzwerk: ${dev:-unbekannt}, MTU $mtu"
-mkdir -p data/server backups
+mkdir -p data/server/resources data/vmp/resources backups
 chmod 700 backups
 grep -qE '^FIVEM_LICENSE_KEY=.+' .env || ./manage.sh license
 

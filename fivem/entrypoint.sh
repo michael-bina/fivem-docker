@@ -2,11 +2,19 @@
 set -euo pipefail
 umask 027
 
-log() { echo "[fivem] $*"; }
-die() { echo "[fivem] FEHLER: $*" >&2; sleep 10; exit 1; }
+PLATFORM=${PLATFORM:-fivem}
+log() { echo "[$PLATFORM] $*"; }
+die() { echo "[$PLATFORM] FEHLER: $*" >&2; sleep 10; exit 1; }
 
 [ -w /data ] || die "/data ist nicht beschreibbar. Gehoert data/server dem Benutzer aus PUID/PGID?"
-[ -n "${FIVEM_LICENSE_KEY:-}" ] || die "FIVEM_LICENSE_KEY fehlt. Bitte ./manage.sh license ausfuehren."
+[ -n "${LICENSE_KEY:-}" ] || die "Lizenzschluessel fehlt. Bitte ./manage.sh license $PLATFORM ausfuehren."
+# Der Server schickt den Schluessel an seinen Anbieter, vertauschen darf also nicht passieren
+case "$PLATFORM/$LICENSE_KEY" in
+  fivem/vmp_*|vmp/cfxk_*) die "Das ist der Schluessel der anderen Plattform. Bitte ./manage.sh license $PLATFORM ausfuehren." ;;
+esac
+if [ "$PLATFORM" = vmp ] && [ "${STEAM_WEB_API_KEY:-none}" = none ]; then
+  log "WARNUNG: STEAM_WEB_API_KEY fehlt. VMP erkennt Spieler ueber Steam, ohne ihn weist QBCore sie ab."
+fi
 
 /opt/fivem/install-resources.sh
 
@@ -44,7 +52,7 @@ gen=/data/.generated.cfg
     echo "# Automatisch aus der .env erzeugt, Aenderungen gehen beim Start verloren"
     echo "endpoint_add_tcp \"0.0.0.0:${FIVEM_PORT}\""
     echo "endpoint_add_udp \"0.0.0.0:${FIVEM_PORT}\""
-    echo "sv_licenseKey \"${FIVEM_LICENSE_KEY}\""
+    echo "sv_licenseKey \"${LICENSE_KEY}\""
     echo "sv_maxclients ${MAX_CLIENTS}"
     echo "set steam_webApiKey \"${STEAM_WEB_API_KEY}\""
     echo "set mysql_connection_string \"mysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}?charset=utf8mb4\""
@@ -54,12 +62,12 @@ gen=/data/.generated.cfg
     done
   } > "$gen"
 )
-unset FIVEM_LICENSE_KEY DB_PASSWORD
+unset LICENSE_KEY DB_PASSWORD
 
 # --- Start -------------------------------------------------------------------
 cfx=/opt/cfx/alpine
 if [ "$(uname -m)" = aarch64 ]; then emu=(FEX); else emu=(); fi
-log "Starte FXServer Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (${emu[0]:-ohne Emulator}) ..."
+log "Starte $PLATFORM-Server Build $(cat /opt/cfx/BUILD) auf Port ${FIVEM_PORT} (${emu[0]:-ohne Emulator}) ..."
 cd /data
 args=(+set onesync on +exec /config/server.cfg)
 if [ "${TXADMIN:-false}" = true ]; then

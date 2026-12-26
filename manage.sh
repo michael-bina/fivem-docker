@@ -10,6 +10,15 @@ env_put() {
   printf 's|^%s=.*|%s=%s|\n' "$1" "$1" "$2" | sed -i -f /dev/stdin .env
 }
 random() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+has_profile() { [[ ",$(env_get COMPOSE_PROFILES)," == *",$1,"* ]]; }
+# set_profile NAME an|aus
+set_profile() {
+  local out= p list
+  IFS=, read -ra list <<< "$(env_get COMPOSE_PROFILES)"
+  for p in "${list[@]}"; do [ -z "$p" ] || [ "$p" = "$1" ] || out+="$p,"; done
+  [ "$2" = aus ] || out+="$1,"
+  env_put COMPOSE_PROFILES "${out%,}"
+}
 sql_root() {
   docker compose exec -T db sh -c 'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -u root'
 }
@@ -27,17 +36,32 @@ up() {
 }
 die() { echo "Fehler: $*" >&2; exit 1; }
 
+# srv ist die gewaehlte Plattform: fivem oder vmp
+srv=fivem
+if [ -f .env ]; then
+  if has_profile vmp; then srv=vmp; elif ! has_profile fivem; then set_profile fivem an; fi
+  # Muss vorher da sein, sonst legt Docker den Ordner als root an
+  mkdir -p data/server/resources data/vmp/resources
+fi
+if [ "$srv" = vmp ]; then
+  datadir=data/vmp; txvar=VMP_TXADMIN
+else
+  datadir=data/server; txvar=TXADMIN
+fi
+
 usage() {
   cat <<'T'
 Aufruf: ./manage.sh BEFEHL
 
+  use fivem|vmp      Plattform umschalten. Es laeuft immer nur eine
   start              Image bauen (falls noetig) und Server starten
   stop               Server und Datenbank stoppen, Daten bleiben erhalten
   restart            Server neu starten, z. B. nach Aenderung von config/server.cfg
   status             Container, Auslastung und Erreichbarkeit anzeigen
   logs               Serverausgabe verfolgen (Ende: Strg+C)
   console            Serverkonsole oeffnen (verlassen: Strg+P, dann Strg+Q)
-  license            Lizenzschluessel eintragen
+  license [vmp]      Lizenzschluessel fuer FiveM oder VMP eintragen
+  steamkey           Steam Web API Key eintragen (fuer VMP noetig)
   txadmin            Adresse und PIN der Weboberflaeche txAdmin anzeigen
   phpmyadmin         Zugangsdaten anzeigen. Mit "on [ADRESSE]" ein-, mit "off" ausschalten
   db                 SQL-Konsole der Datenbank oeffnen
@@ -50,16 +74,35 @@ T
 case "${1:-help}" in
   start)   up --build ;;
   stop)    docker compose stop ;;
-  restart) up && docker compose restart fivem ;;
-  logs)    docker compose logs -f --tail 200 fivem ;;
-  console) docker attach fivem-server ;;
+  restart) up && docker compose restart "$srv" ;;
+  logs)    docker compose logs -f --tail 200 "$srv" ;;
+  console) docker attach "$srv-server" ;;
+
+  use)
+    new="${2:-}"
+    case "$new" in
+      fivem) old=vmp; key=$(env_get FIVEM_LICENSE_KEY) ;;
+      vmp)   old=fivem; key=$(env_get VMP_LICENSE_KEY) ;;
+      *) die "Aufruf: ./manage.sh use fivem|vmp. Gerade gewaehlt: $srv" ;;
+    esac
+    # Erst alles pruefen und bauen, der laufende Server bleibt so lange an
+    [ -n "$key" ] || die "Der Schluessel fuer $new fehlt. Eintragen mit: ./manage.sh license $new"
+    if [ "$new" = vmp ] && [[ "$(env_get STEAM_WEB_API_KEY)" =~ ^(none)?$ ]]; then
+      echo "Achtung: Ohne Steam Web API Key kann auf VMP niemand spielen. Eintragen mit: ./manage.sh steamkey"
+    fi
+    docker compose --profile "$new" build "$new"
+    docker compose --profile "$old" stop "$old"
+    set_profile "$old" aus; set_profile "$new" an
+    up
+    echo "Umgeschaltet auf $new. Pruefen mit: ./manage.sh status" ;;
   db)
     docker compose exec db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE"' ;;
 
   status)
+    echo "Plattform: $srv"
     docker compose ps
     echo
-    docker stats --no-stream fivem-server fivem-db || true
+    docker stats --no-stream "$srv-server" fivem-db || true
     port=$(env_get FIVEM_PORT)
     echo
     if curl -fsS -m 8 "http://127.0.0.1:$port/info.json" >/dev/null 2>&1; then
@@ -67,14 +110,14 @@ case "${1:-help}" in
     else
       echo "Server antwortet (noch) nicht auf Port $port. Details: ./manage.sh logs"
       # Haeufigste Ursache direkt nennen, der Container startet sonst nur endlos neu
-      why=$(docker compose logs --no-log-prefix --tail 80 fivem 2>/dev/null \
-        | grep -aoE 'Could not authenticate server license key[^[]*|FEHLER: .*' | tail -1 | tr -d '\033\r' || true)
+      why=$(docker compose logs --no-log-prefix --tail 80 "$srv" 2>/dev/null \
+        | grep -aoE 'Could not authenticate server license key[^[]*|Invalid license|The VMP licensing server.*|FEHLER: .*' | tail -1 | tr -d '\033\r' || true)
       if [ -n "$why" ]; then echo; echo "Grund: $why"; fi
-      if [[ "$why" == *license* ]]; then echo "Loesung: ./manage.sh license, danach ./manage.sh start"; fi
+      if [[ "$why" == *license* ]]; then echo "Loesung: ./manage.sh license $srv, danach ./manage.sh start"; fi
     fi ;;
 
   txadmin)
-    [ "$(env_get TXADMIN)" = true ] || die "txAdmin ist aus. In der .env TXADMIN=true setzen, danach ./manage.sh start"
+    [ "$(env_get $txvar)" = true ] || die "txAdmin ist aus. In der .env $txvar=true setzen, danach ./manage.sh start"
     ip=$(hostname -I | awk '{print $1}')
     if [ "$(env_get TXADMIN_BIND)" = 0.0.0.0 ]; then
       echo "Adresse: http://$ip:40120"
@@ -82,10 +125,10 @@ case "${1:-help}" in
       echo "Auf deinem PC ausfuehren und offen lassen:  ssh -L 40120:127.0.0.1:40120 $(id -un)@$ip"
       echo "Dann im Browser oeffnen:                    http://localhost:40120"
     fi
-    if [ -f data/server/txadmin/admins.json ]; then
+    if [ -f $datadir/txadmin/admins.json ]; then
       echo "Das Hauptkonto ist schon angelegt."
     else
-      pin=$(docker compose logs --no-log-prefix fivem 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
+      pin=$(docker compose logs --no-log-prefix "$srv" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
         | grep -A1 'Use the PIN below' | grep -oE '[0-9]{4}[^0-9:]*$' | grep -oE '^[0-9]{4}' | tail -1 || true)
       echo "PIN fuer die erste Anmeldung: ${pin:-noch nicht da, gleich noch einmal versuchen}"
     fi ;;
@@ -113,17 +156,17 @@ CREATE USER IF NOT EXISTS 'verwaltung'@'%';
 ALTER USER 'verwaltung'@'%' IDENTIFIED BY '$(env_get PHPMYADMIN_DB_PASSWORD)' ACCOUNT UNLOCK;
 GRANT ALL PRIVILEGES ON \`$(env_get DB_NAME)\`.* TO 'verwaltung'@'%';
 S
-        env_put COMPOSE_PROFILES phpmyadmin
+        set_profile phpmyadmin an
         docker compose pull -q phpmyadmin web
         docker compose up -d phpmyadmin web
         echo "Eingeschaltet. Zugangsdaten: ./manage.sh phpmyadmin" ;;
       off)
         docker compose --profile phpmyadmin stop web phpmyadmin
-        env_put COMPOSE_PROFILES ""
+        set_profile phpmyadmin aus
         echo "ALTER USER IF EXISTS 'verwaltung'@'%' ACCOUNT LOCK;" | sql_root
         echo "phpMyAdmin ist aus, das Datenbank-Konto ist gesperrt." ;;
       "")
-        [ "$(env_get COMPOSE_PROFILES)" = phpmyadmin ] || die "phpMyAdmin ist aus. Einschalten: ./manage.sh phpmyadmin on"
+        has_profile phpmyadmin || die "phpMyAdmin ist aus. Einschalten: ./manage.sh phpmyadmin on"
         cat <<T
 Adresse:  https://$(env_get PHPMYADMIN_HOST)/
 
@@ -138,11 +181,24 @@ T
 
   license)
     [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."
-    echo "Lizenzschluessel kostenlos erstellen: https://portal.cfx.re (Server > Registration Keys)"
+    case "${2:-fivem}" in
+      fivem) keyvar=FIVEM_LICENSE_KEY; form='^cfxk_[A-Za-z0-9]+_[A-Za-z0-9]+$'; hint='cfxk_..._...'
+             echo "FiveM-Schluessel erstellen: https://portal.cfx.re (Server > Registration Keys)" ;;
+      vmp)   keyvar=VMP_LICENSE_KEY; form='^vmp_[A-Za-z0-9_-]{8,}$'; hint='vmp_...'
+             echo "VMP-Schluessel erstellen: https://dev.vmp.ir" ;;
+      *) die "Aufruf: ./manage.sh license [fivem|vmp]" ;;
+    esac
     read -r -s -p "Schluessel einfuegen (Eingabe bleibt unsichtbar): " key; echo
-    [[ "$key" =~ ^cfxk_[A-Za-z0-9]+_[A-Za-z0-9]+$ ]] || die "Das ist kein vollstaendiger Schluessel. Erwartet wird cfxk_..._..., genau einmal eingefuegt."
-    # Ueber stdin statt Argument, damit der Schluessel nicht in der Prozessliste steht
-    printf 's/^FIVEM_LICENSE_KEY=.*/FIVEM_LICENSE_KEY=%s/\n' "$key" | sed -i -f /dev/stdin .env
+    [[ "$key" =~ $form ]] || die "Das ist kein vollstaendiger Schluessel. Erwartet wird $hint, genau einmal eingefuegt."
+    env_put "$keyvar" "$key"
+    echo "Gespeichert in .env. Uebernehmen mit: ./manage.sh start" ;;
+
+  steamkey)
+    [ -f .env ] || die "Bitte zuerst ./setup.sh ausfuehren."
+    echo "Schluessel erstellen: https://steamcommunity.com/dev/apikey"
+    read -r -s -p "Schluessel einfuegen (Eingabe bleibt unsichtbar): " key; echo
+    [[ "$key" =~ ^[A-Fa-f0-9]{32}$ ]] || die "Erwartet werden genau 32 Zeichen aus 0-9 und A-F."
+    env_put STEAM_WEB_API_KEY "$key"
     echo "Gespeichert in .env. Uebernehmen mit: ./manage.sh start" ;;
 
   backup)
@@ -155,6 +211,7 @@ T
     tx=(); [ ! -d data/server/txadmin ] || tx=(txadmin)
     tar -czf "$dir/resources.tar.gz" -C data/server resources "${tx[@]}"
     tar -czf "$dir/config.tar.gz" config resources-custom .env
+    [ ! -d data/vmp/txadmin ] || tar -czf "$dir/vmp-txadmin.tar.gz" -C data/vmp txadmin
     du -sh "$dir"
     echo "Achtung: config.tar.gz enthaelt die .env mit Kennwoertern." ;;
 
@@ -165,7 +222,7 @@ T
     read -r -p "Aktuelle Datenbank und Ressourcen durch $dir ersetzen? [j/N] " a
     [[ "$a" =~ ^[jJyY] ]] || die "Abgebrochen."
     up --wait db
-    docker compose stop fivem
+    docker compose stop "$srv"
     old="data/server/resources.vor-restore-$(date +%s)"
     [ ! -e data/server/resources ] || mv data/server/resources "$old"
     tar -xzf "$dir/resources.tar.gz" -C data/server
@@ -184,7 +241,7 @@ T
       mv "data/server/resources/$name" "$keep"
       echo "Alte Version liegt in $keep"
     fi
-    up --build && docker compose restart fivem ;;
+    up --build && docker compose restart "$srv" ;;
 
   help|-h|--help) usage ;;
   *) usage; exit 1 ;;
