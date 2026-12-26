@@ -14,6 +14,7 @@
 | `STEAM_WEB_API_KEY` | Optional für die Steam-Anmeldung |
 | `DB_*` | Datenbank. Nach dem ersten Start nicht mehr ändern, MariaDB übernimmt neue Kennwörter nicht |
 | `PUID`, `PGID` | Besitzer der Dateien unter `data/` |
+| `DOCKER_MTU` | Paketgröße im Docker-Netz, wird bei jedem `./setup.sh` neu ermittelt |
 | `TZ` | Zeitzone, wird beim Setup vom System übernommen |
 
 **`config/server.cfg`** ist die FiveM-Konfiguration: welche Ressourcen starten, Sprachchat, Rechte. Übernehmen mit `./manage.sh restart`.

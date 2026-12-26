@@ -79,6 +79,9 @@ services:
 
 networks:
   internal:
+    driver_opts:
+      # Muss zum Netzwerkanschluss des Rechners passen, setup.sh ermittelt den Wert
+      com.docker.network.driver.mtu: "${DOCKER_MTU:-1500}"
 
 volumes:
   db:

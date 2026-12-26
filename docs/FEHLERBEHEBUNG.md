@@ -15,6 +15,7 @@ Zuerst immer ansehen:
 | `/data ist nicht beschreibbar` | `sudo chown -R $(id -u):$(id -g) data/server`, und `PUID`/`PGID` in `.env` prüfen. |
 | FEX meldet Fehler zur Seitengröße, Absturz direkt beim Start | `getconf PAGESIZE` muss `4096` zeigen. Sonst `./setup.sh` erneut ausführen (Raspberry Pi 5). |
 | `Nicht alle Downloads haben geklappt` | Internet oder GitHub kurz gestört. Der Container startet neu und lädt nur Fehlendes nach. |
+| `SSL connection timeout` bei Downloads, außerhalb von Docker geht es aber | Die Paketgröße im Docker-Netz ist zu groß, häufig bei VPS, VPN oder Mobilfunk. `git pull`, dann `./setup.sh` erneut ausführen. |
 | `Datenbank db nicht erreichbar` | `docker compose logs db`. Wurde `DB_PASSWORD` nach dem ersten Start geändert? Dann den alten Wert wiederherstellen. |
 | Im LAN erreichbar, von außen nicht | Siehe unten. |
 | `server thread hitch warning` | Beim Start normal. Im Betrieb ein Zeichen für Überlastung: `MAX_CLIENTS` senken oder Ressourcen in `config/server.cfg` abschalten. |

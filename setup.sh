@@ -64,6 +64,13 @@ chmod 600 .env
 for key in DB_PASSWORD DB_ROOT_PASSWORD; do
   grep -qE "^$key=.+" .env || sed -i "s/^$key=.*/$key=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')/" .env
 done
+# Bei VPS, VPN oder Mobilfunk oft unter 1500. Docker weiss das nicht, Downloads haengen dann
+dev=$(ip -4 route show default | awk '{for (i=1; i<NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+mtu=$(cat "/sys/class/net/$dev/mtu" 2>/dev/null || echo 1500)
+[ "$mtu" -le 1500 ] || mtu=1500
+sed -i '/^DOCKER_MTU=/d' .env
+echo "DOCKER_MTU=$mtu" >> .env
+echo "Netzwerk: ${dev:-unbekannt}, MTU $mtu"
 mkdir -p data/server backups
 chmod 700 backups
 grep -qE '^FIVEM_LICENSE_KEY=.+' .env || ./manage.sh license
