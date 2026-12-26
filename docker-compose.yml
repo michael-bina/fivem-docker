@@ -38,6 +38,7 @@ services:
     build:
       context: .
       dockerfile: fivem/Dockerfile
+      network: host   # sonst haengen Downloads bei einer MTU unter 1500
     image: fivem-qbcore:local
     container_name: fivem-server
     restart: unless-stopped
@@ -90,6 +91,7 @@ services:
     build:
       context: .
       dockerfile: fivem/Dockerfile
+      network: host   # sonst haengen Downloads bei einer MTU unter 1500
       args:
         # Diese drei Werte pflegt tools/update_lock.py
         FXSERVER_BUILD: "110756"
