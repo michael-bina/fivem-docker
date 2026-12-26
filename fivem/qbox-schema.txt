@@ -1,0 +1,17 @@
+# Reihenfolge der SQL-Dateien aus der Qbox-Source, relativ zu data/server/resources.
+# Fehlende Dateien werden uebersprungen.
+[qbx]/qbx_core/qbx_core.sql
+[qbx]/qbx_vehicles/vehicles.sql
+[qbx]/qbx_vehiclesales/qbx_vehiclesales.sql
+[qbx]/qbx_vehicleshop/vehshop.sql
+[qbx]/qbx_weed/sql/qbx_weed.sql
+[qbx]/qbx_lapraces/qbx_lapraces.sql
+[qbx]/qbx_drugs/qbx_drugs.sql
+[qbx]/qbx_properties/property.sql
+[qbx]/qbx_properties/property_rent.sql
+[qbx]/qbx_properties/property_garages.sql
+[qbx]/qbx_properties/decorations.sql
+[qbx]/qbx_idcard/sql/schema.sql
+[npwd]/npwd/import.sql
+[standalone]/illenium-appearance/sql/player_worn_clothing.sql
+[standalone]/illenium-appearance/sql/starter_outfits.sql

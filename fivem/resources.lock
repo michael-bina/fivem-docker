@@ -2,6 +2,7 @@
 # Rezept: https://github.com/qbcore-fivem/txAdminRecipe @ 578898ca7a4273e15bc7515b2f653dd3d7bcd5ce
 # Typ|Ziel|URL|SHA-256|Unterordner|Ausgelassen
 sql|qbcore.sql|https://raw.githubusercontent.com/qbcore-fivem/txAdminRecipe/578898ca7a4273e15bc7515b2f653dd3d7bcd5ce/qbcore.sql|2f7616fb00c5f5515a11371da2cf78e61e5b405527504cc01f28cb382e2fb2f3|-|-
+sql-qbox|qbox.sql|https://raw.githubusercontent.com/Qbox-project/txAdminRecipe/49475039662d3177c96c520bfd0b37e049493399/qbox.sql|bb4733f0afcb6287e556f17f6b356a191531bb8bf6fb9c73182cadb558f92854|-|-
 git|[cfx-default]|https://codeload.github.com/citizenfx/cfx-server-data/tar.gz/bb4991a608977650e59c647961dcf39d7ea98599|-|resources|[gameplay]/chat
 zip|[standalone]/oxmysql|https://github.com/overextended/oxmysql/releases/download/v2.14.1/oxmysql.zip|29fa0992174257f548dc1ef8dc9431fd1ce995696b5c58fbe98ca0cb6a0e6aba|-|-
 zip|[standalone]/menuv|https://github.com/ThymonA/menuv/releases/download/v1.4.1/menuv_v1.4.1.zip|846a52157f4f6e93854fc71cf5743a54f57fa0f4811c597a05bd2901fff7b06c|-|-

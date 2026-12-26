@@ -22,7 +22,7 @@
 | `DOCKER_MTU` | Paketgröße im Docker-Netz, wird bei jedem `./setup.sh` neu ermittelt |
 | `TZ` | Zeitzone, wird beim Setup vom System übernommen |
 
-**`config/server.cfg`** ist die FiveM-Konfiguration: welche Ressourcen starten, Sprachchat, Rechte. Übernehmen mit `./manage.sh restart`.
+**`config/server.cfg`** ist die gemeinsame Konfiguration. Welche Ressourcen starten, Sprachchat und Rechte stehen in **`config/qbcore.cfg`**, bei einer [eigenen Qbox-Source](QBOX.md) in `config/qbox.cfg`. Übernehmen mit `./manage.sh restart`.
 
 **Servername, Beschreibung, Icon und Tags** werden im Cfx-Portal gepflegt (<https://portal.cfx.re/servers>), nicht in der `server.cfg`.
 

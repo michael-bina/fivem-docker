@@ -3,6 +3,7 @@ set -euo pipefail
 umask 027
 
 PLATFORM=${PLATFORM:-fivem}
+FRAMEWORK=${FRAMEWORK:-qbcore}
 log() { echo "[$PLATFORM] $*"; }
 die() { echo "[$PLATFORM] FEHLER: $*" >&2; sleep 10; exit 1; }
 
@@ -16,7 +17,13 @@ if [ "$PLATFORM" = vmp ] && [ "${STEAM_WEB_API_KEY:-none}" = none ]; then
   log "WARNUNG: STEAM_WEB_API_KEY fehlt. VMP erkennt Spieler ueber Steam, ohne ihn weist QBCore sie ab."
 fi
 
-/opt/fivem/install-resources.sh
+# QBCore wird automatisch geladen, bei Qbox liegt die eigene Source schon in resources/
+case "$FRAMEWORK" in
+  qbcore) /opt/fivem/install-resources.sh ;;
+  qbox) [ -f "/data/resources/[qbx]/qbx_core/fxmanifest.lua" ] \
+          || die "FRAMEWORK=qbox, aber [qbx]/qbx_core fehlt in data/server/resources." ;;
+  *) die "FRAMEWORK muss qbcore oder qbox sein, nicht '$FRAMEWORK'." ;;
+esac
 
 # Eigene Ressourcen aus dem Repo als [custom] kopieren (FXServer folgt keinen Links)
 rm -rf "/data/resources/[custom]"
@@ -28,7 +35,22 @@ sql() { mariadb --skip-ssl -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" "$@"; }
 for _ in $(seq 1 30); do sql -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
 sql -e 'SELECT 1' >/dev/null || die "Datenbank $DB_HOST nicht erreichbar"
 
-if [ ! -f /data/.schema-imported ]; then
+if [ "$FRAMEWORK" = qbox ] && ! sql -e 'SELECT 1 FROM _schema_qbox' >/dev/null 2>&1; then
+  log "Importiere Qbox-Datenbankschema ..."
+  IFS='|' read -r _ _ url sha256 _ < <(grep '^sql-qbox|' /opt/fivem/resources.lock)
+  curl -fsSL --retry 5 -o /data/qbox.sql "$url"
+  echo "$sha256  /data/qbox.sql" | sha256sum -c --quiet -
+  while read -r file; do
+    [[ -z "$file" || "$file" == \#* ]] && continue
+    [ -f "/data/resources/$file" ] || { log "Uebersprungen, nicht vorhanden: $file"; continue; }
+    # Mit IF NOT EXISTS schadet ein zweiter Lauf nach einem Abbruch nicht
+    sed -E 's/CREATE TABLE `/CREATE TABLE IF NOT EXISTS `/; s/ADD COLUMN `/ADD COLUMN IF NOT EXISTS `/' \
+      "/data/resources/$file" | sql || die "Datenbankdatei fehlerhaft: $file"
+  done < /opt/fivem/qbox-schema.txt
+  sql < /data/qbox.sql
+  sql -e 'CREATE TABLE IF NOT EXISTS _schema_qbox (id INT PRIMARY KEY)'
+fi
+if [ "$FRAMEWORK" = qbcore ] && [ ! -f /data/.schema-imported ]; then
   IFS='|' read -r _ _ url sha256 _ < <(grep '^sql|' /opt/fivem/resources.lock)
   log "Importiere QBCore-Datenbankschema ..."
   curl -fsSL --retry 5 -o /data/qbcore.sql "$url"
@@ -47,6 +69,8 @@ echo 0 > "$stopper/stop.flag"
 
 # --- Werte aus der .env ------------------------------------------------------
 gen=/data/.generated.cfg
+if [ "$FRAMEWORK" = qbox ]; then admin=group.admin; else admin=qbcore.god; fi
+echo "exec /config/$FRAMEWORK.cfg" > /data/.framework.cfg
 ( umask 077
   {
     echo "# Automatisch aus der .env erzeugt, Aenderungen gehen beim Start verloren"
@@ -57,8 +81,10 @@ gen=/data/.generated.cfg
     echo "set steam_webApiKey \"${STEAM_WEB_API_KEY}\""
     echo "set mysql_connection_string \"mysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}?charset=utf8mb4\""
     echo "setr qb_locale \"${QB_LOCALE}\""
+    echo "setr ox:locale \"${QB_LOCALE}\""
+    echo "setr illenium-appearance:locale \"${QB_LOCALE}\""
     for id in ${ADMIN_IDENTIFIERS:-}; do
-      echo "add_principal identifier.${id} qbcore.god"
+      echo "add_principal identifier.${id} $admin"
     done
   } > "$gen"
 )

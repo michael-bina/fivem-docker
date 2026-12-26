@@ -14,7 +14,8 @@ Spieler ──TCP+UDP 30120──> fivem-server ──internes Docker-Netz──
 | `manage.sh` | Täglicher Betrieb |
 | `docker-compose.yml` | Alle Container |
 | `.env.example` | Vorlage für `.env` |
-| `config/server.cfg` | FiveM-Konfiguration |
+| `config/server.cfg` | Gemeinsame Konfiguration |
+| `config/qbcore.cfg`, `config/qbox.cfg` | Ressourcen und Rechte je Grundgerüst (`FRAMEWORK`) |
 | `resources-custom/` | Eigene Ressourcen |
 | `fivem/Dockerfile` | Image mit FEX-Emu und FXServer |
 | `fivem/entrypoint.sh` | Ablauf beim Start und Stopp |

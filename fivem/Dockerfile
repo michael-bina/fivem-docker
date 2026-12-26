@@ -36,6 +36,7 @@ RUN fex= \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=artifact /opt/cfx /opt/cfx
 COPY fivem/resources.lock /opt/fivem/resources.lock
+COPY fivem/qbox-schema.txt /opt/fivem/qbox-schema.txt
 COPY fivem/graceful-stop /opt/fivem/graceful-stop
 COPY --chmod=755 fivem/entrypoint.sh fivem/install-resources.sh /opt/fivem/
 # Beliebige PUID aus der .env: Home muss fuer jeden Benutzer beschreibbar sein

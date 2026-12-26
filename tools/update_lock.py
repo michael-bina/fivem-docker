@@ -16,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RECIPE_REPO = "https://github.com/qbcore-fivem/txAdminRecipe"
+QBOX_REPO = "https://github.com/Qbox-project/txAdminRecipe"
 CHANGELOG = "https://changelogs-live.fivem.net/api/changelog/versions/linux/server"
 VMP_BUILDS = "https://api.vmp.ir/artifact/get.php"
 
@@ -66,6 +67,7 @@ def main():
     raw = f"https://raw.githubusercontent.com/qbcore-fivem/txAdminRecipe/{sha}"
     recipe = fetch(f"{raw}/qbcore.yaml")[0].decode()
     sql = fetch(f"{raw}/qbcore.sql")[0]
+    qbox = f"https://raw.githubusercontent.com/Qbox-project/txAdminRecipe/{commit(QBOX_REPO, 'main')}/qbox.sql"
 
     steps = list(tasks(recipe))
     # Alle Branches parallel aufloesen, einzeln dauert das Minuten
@@ -101,7 +103,9 @@ def main():
              f"# Rezept: {RECIPE_REPO} @ {sha}",
              "# Typ|Ziel|URL|SHA-256|Unterordner|Ausgelassen",
              "|".join(["sql", "qbcore.sql", f"{raw}/qbcore.sql",
-                       hashlib.sha256(sql).hexdigest(), "-", "-"])]
+                       hashlib.sha256(sql).hexdigest(), "-", "-"]),
+             "|".join(["sql-qbox", "qbox.sql", qbox,
+                       hashlib.sha256(fetch(qbox)[0]).hexdigest(), "-", "-"])]
     lines += ["|".join(r) for r in rows]
     (ROOT / "fivem/resources.lock").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(rows)} Ressourcen festgeschrieben")

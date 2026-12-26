@@ -52,6 +52,7 @@ services:
         condition: service_healthy
     environment: &game-env
       PLATFORM: fivem
+      FRAMEWORK: ${FRAMEWORK:-qbcore}
       LICENSE_KEY: ${FIVEM_LICENSE_KEY:-}
       FIVEM_PORT: ${FIVEM_PORT:-30120}
       MAX_CLIENTS: ${MAX_CLIENTS:-8}

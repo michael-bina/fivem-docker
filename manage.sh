@@ -60,6 +60,7 @@ Aufruf: ./manage.sh BEFEHL
   status             Container, Auslastung und Erreichbarkeit anzeigen
   logs               Serverausgabe verfolgen (Ende: Strg+C)
   console            Serverkonsole oeffnen (verlassen: Strg+P, dann Strg+Q)
+  framework NAME     Grundgeruest umstellen: qbcore oder qbox (eigene Source)
   license [vmp]      Lizenzschluessel fuer FiveM oder VMP eintragen
   steamkey           Steam Web API Key eintragen (fuer VMP noetig)
   txadmin            Adresse und PIN der Weboberflaeche txAdmin anzeigen
@@ -95,6 +96,28 @@ case "${1:-help}" in
     set_profile "$old" aus; set_profile "$new" an
     up
     echo "Umgeschaltet auf $new. Pruefen mit: ./manage.sh status" ;;
+
+  framework)
+    new="${2:-}"; old=$(env_get FRAMEWORK); old=${old:-qbcore}
+    case "$new" in qbcore|qbox) ;; *) die "Aufruf: ./manage.sh framework qbcore|qbox. Gerade gewaehlt: $old" ;; esac
+    [ "$new" != "$old" ] || die "$new ist schon gewaehlt."
+    docker compose stop "$srv"
+    # Ressourcen des alten Grundgeruests beiseitelegen. Der Ordner selbst bleibt, SFTP haengt daran.
+    if [ "$old" = qbox ]; then core='[qbx]/qbx_core'; else core='[qb]/qb-core'; fi
+    if [ -d "data/server/resources/$core" ]; then
+      keep="data/server/alt/$(date +%Y-%m-%d_%H-%M-%S)-$old"; mkdir -p "$keep"
+      find data/server/resources -mindepth 1 -maxdepth 1 -exec mv -t "$keep" {} +
+      echo "Bisherige Ressourcen liegen in $keep"
+    fi
+    env_put FRAMEWORK "$new"; env_put DB_NAME "$new"
+    up --wait db
+    # Eigene Datenbank je Grundgeruest, die alte bleibt unveraendert
+    { echo "CREATE DATABASE IF NOT EXISTS \`$new\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+      echo "GRANT ALL PRIVILEGES ON \`$new\`.* TO '$(env_get DB_USER)'@'%';"
+      [ -z "$(env_get PHPMYADMIN_DB_PASSWORD)" ] || echo "GRANT ALL PRIVILEGES ON \`$new\`.* TO 'verwaltung'@'%';"
+    } | sql_root
+    echo "Umgestellt auf $new. Starten mit: ./manage.sh start" ;;
+
   db)
     docker compose exec db sh -c 'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb -u "$MARIADB_USER" "$MARIADB_DATABASE"' ;;
 
